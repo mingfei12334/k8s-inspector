@@ -1,4 +1,4 @@
-package main
+package kube
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 )
 
 // 第一题：读取 kubeconfig，设置请求时限，再创建 Kubernetes 客户端。
-func newKubeClient(kubeconfig string, timeout time.Duration) (*kubernetes.Clientset, error) {
+func NewKubeClient(kubeconfig string, timeout time.Duration) (*kubernetes.Clientset, error) {
 
 	//读取kubeconfig文件，把连接信息整理成 Go 能使用的配置
 	config, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
@@ -25,4 +25,11 @@ func newKubeClient(kubeconfig string, timeout time.Duration) (*kubernetes.Client
 		return nil, fmt.Errorf("创建 Kubernetes 客户端失败%w", err)
 	}
 	return clientset, nil
+}
+func ClusterVersion(client *kubernetes.Clientset) (string, error) {
+	version, err := client.Discovery().ServerVersion()
+	if err != nil {
+		return "", err
+	}
+	return version.String(), err
 }

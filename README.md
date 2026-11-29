@@ -6,7 +6,7 @@
 
 1. 通过 kubeconfig 连接 Kubernetes API，查询集群版本。
 2. 读取集群级 Node 和指定命名空间范围的 Pod。
-3. 首批实现四类规则，覆盖节点未就绪、容器反复崩溃、镜像拉取失败和持续 Pending。各条规则的阈值、正常反例与边界条件在实现时确定。
+3. 首批规则覆盖 Node 未就绪、容器反复崩溃、镜像拉取失败和持续 Pending。Pending 阈值默认 5 分钟，可通过 `-pending-threshold` 调整；规则阈值、正常反例与边界条件通过测试明确。
 4. 每条发现包含稳定规则编号、资源定位、严重级别、状态证据与排查建议。
 5. 输出终端结果和结构化 JSON 报告，并明确区分检查完成、发现异常与采集失败。
 
@@ -33,9 +33,48 @@
 
 ## 当前状态
 
-已实现 kubeconfig 加载、请求时限配置、客户端创建与集群版本查询。构建和 go vet 已通过，本机模拟 API 验证版本查询成功、缺失配置与无效 CA 的错误返回。2026-11-08 从 Windows 使用项目目录内的 kubeconfig 查询 VMware 集群，返回 Kubernetes v1.35.2，退出 0。已实现 Pod 的 NAMESPACE、NAME、PHASE、READY、RESTARTS 对齐表格和数量输出，支持 -namespace 选择查询范围，当前开发默认值为 cka-hpa，显式空值会被拒绝。真实集群返回两个 Pod，READY 分别为 0/1 与 1/1，退出 0；本机不同名称长度的样例已验证列对齐。此前 default 空列表与模拟 403 错误输出已验证。多容器与缺失状态样例分别验证 READY 为 1/3 和 0/1；本机模拟重启样例验证 READY 为 1/2、RESTARTS 为 5；计数函数的八个临时边界用例已通过，项目内四个容器汇总子测试已通过，覆盖状态部分缺失、完全无状态、未声明状态与重启合计。命名空间参数已验证；规则诊断、JSON 报告与 Node 巡检为后续里程碑。
+已实现的能力：
 
-依赖固定为 k8s.io/client-go v0.37.2，模块要求 Go 1.26.0。已从 Windows 使用 kubeconfig 连接 VMware 中的 Linux 集群并验证版本查询。已实际验证版本接口和 default、cka-hpa 的 Pod 列表查询。
+- 通过 kubeconfig 连接 Kubernetes API，查询集群版本、指定命名空间的 Pod 和集群 Node，并支持配置 API 请求时限。
+- 输出 Pod 的 NAMESPACE、NAME、PHASE、READY、RESTARTS 表格及 Pod 数量，汇总普通容器的就绪数量和重启次数。
+- Pod 诊断覆盖 ImagePullBackOff、ErrImagePull、CrashLoopBackOff、当前与上次 OOMKilled、PodReady=False，以及超过配置阈值的 Pending；Node 诊断覆盖 Ready=False/Unknown/缺失、DiskPressure、MemoryPressure、PIDPressure 和 NetworkUnavailable。
+- 支持文本和 `-json` 结构化诊断报告。JSON Finding 包含 namespace、resource_type、resource_name、container、reason、state_source、evidence、suggestion、rule_id 和 severity；namespace、container、evidence、suggestion 为空时省略，rule_id 与 severity 每条必带。Pod 文本诊断行输出 Evidence、状态来源、规则编号与级别，Node 文本诊断行还输出 Suggestion。
+
+验证情况：
+
+- 2026-11-17，全部现有项目测试通过，覆盖容器汇总、规则判断、无诊断发现、当前异常与上次终止信息共存，以及容器恢复运行后仍保留上次 OOM 记录等场景。
+- 同日，本地模拟 Kubernetes API 验证了文本与 JSON 报告中的记录内容和状态来源；两种输出模式在发现诊断记录时均返回 3，标准错误输出为空。
+- 此前已从 Windows 使用 kubeconfig 访问 VMware 中的 Linux 集群，查询到 Kubernetes v1.35.2，并完成 default、cka-hpa 命名空间的 Pod 列表查询。
+- 2026-11-27，`go test ./...`、`go vet ./...` 和 `go build -buildvcs=false ./...` 通过；`-pending-threshold 0s` 在访问集群前被参数校验拒绝。
+- 2026-11-28，Finding 增加 `rule_id` 与 `severity`：13 条规则各带稳定编号与级别，单元测试逐条断言；真实集群文本与 JSON 输出验证通过（PodNotReady 输出 `POD-005` / `warning`）。
+
+待完成：
+
+- 新诊断功能在真实集群中的故障复现、报告演示与清理验证。
+- 在 VMware 集群复现持续 Pending 并验收报告；该规则目前已通过构造对象测试，尚无真实集群复现记录。
+- 报告快照对比、CI、跨平台发布与开源材料按版本计划推进。
+
+依赖固定为 k8s.io/client-go v0.37.2，模块要求 Go 1.26.0。
+
+## 规则编号与级别
+
+每条 Finding 携带稳定的 `rule_id` 和 `severity`，用于报告对比、告警去重和排序；编号不随 Reason 文案变化。`severity` 取值 `critical` 或 `warning`。
+
+| 规则编号 | 资源 | Reason | 级别 |
+| --- | --- | --- | --- |
+| POD-001 | Pod 容器 | ImagePullBackOff | warning |
+| POD-002 | Pod 容器 | ErrImagePull | warning |
+| POD-003 | Pod 容器 | CrashLoopBackOff | critical |
+| POD-004 | Pod 容器 | OOMKilled（current 与 last_termination，由 state_source 区分） | critical |
+| POD-005 | Pod | PodNotReady | warning |
+| POD-006 | Pod | PodPendingTooLong | warning |
+| NODE-001 | Node | NodeNotReady | critical |
+| NODE-002 | Node | NodeReadyUnknown | warning |
+| NODE-003 | Node | ReadyConditionMissing | warning |
+| NODE-004 | Node | DiskPressure | warning |
+| NODE-005 | Node | MemoryPressure | warning |
+| NODE-006 | Node | PIDPressure | warning |
+| NODE-007 | Node | NetworkUnavailable | warning |
 
 ## 开发与运行
 
@@ -44,19 +83,60 @@
 ~~~powershell
 go mod tidy
 go run . -help
-go run . -kubeconfig .\kubeconfig -namespace cka-hpa -timeout 5s
+go run . -kubeconfig .\kubeconfig -namespace cka-hpa -timeout 5s -pending-threshold 5m
 ~~~
 
-运行时需要提供可访问目标集群的 kubeconfig。真实集群验收结果为输出目标集群的实际版本。-namespace 选择命名空间，当前开发默认值为 cka-hpa，要求非空；-timeout 设置 Kubernetes API 请求时限。错误通过标准错误输出并以状态码 1 结束。
+运行时需要提供可访问目标集群的 kubeconfig。真实集群验收结果为输出目标集群的实际版本。`-namespace` 选择命名空间，默认值为 `cka-hpa`，要求非空；`-timeout` 设置 Kubernetes API 请求时限，默认 `5s`；`-pending-threshold` 设置 Pending Pod 的诊断阈值，默认 `5m`，必须大于零。错误信息写入标准错误输出；退出码含义见下方“退出码”小节。
+
+## 退出码
+
+下表说明编译后的可执行程序自身的退出码，文本与 JSON 输出使用相同规则。
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 巡检完成，没有诊断记录。 |
+| `1` | 程序处理失败，例如参数值校验、配置加载、客户端创建、API 查询或报告处理失败。 |
+| `2` | 命令行参数解析失败，例如未知参数或无法解析的参数值。 |
+| `3` | 巡检完成，至少存在一条诊断记录；记录来源可能为 `current` 或 `last_termination`。 |
+
+`3` 表示本次报告有诊断发现，不代表所有记录都是当前故障。即使容器已恢复运行，只要报告中仍有上次 OOM 的记录，退出码也为 `3`。`0` 仅表示本次查询范围内没有命中已实现的规则，不能据此认定整个集群完全健康。
+
+参数解析与参数值校验的例子：`-timeout abc` 无法解析为时长，返回 `2`；`-timeout 0s` 和 `-pending-threshold 0s` 可以解析，但不满足正值要求，返回 `1`。`-h` 或 `-help` 显示帮助后返回 `0`，不执行巡检。
+
+检查退出码时，先构建并直接运行程序。`go run` 命令的退出状态不等同于程序自身的退出码。在项目目录的 PowerShell 中执行：
+
+```powershell
+go build -o .\k8s-inspector.exe .
+.\k8s-inspector.exe -kubeconfig .\kubeconfig -namespace cka-hpa -timeout 5s -pending-threshold 5m
+$LASTEXITCODE
+```
+
+在运行程序后立即读取 `$LASTEXITCODE`，即可查看该次程序执行的退出码。
 
 ## 客户端创建流程
 
-client.go 中的 newKubeClient 按以下步骤创建客户端。
+`internal/kube/client.go` 中的 `NewKubeClient` 按以下步骤创建客户端。
 
 - 使用 clientcmd.BuildConfigFromFlags 读取指定 kubeconfig。
 - 将返回配置的 Timeout 设为函数参数 timeout。
 - 使用 kubernetes.NewForConfig 创建客户端。
 - 检查每个调用的错误，带上必要上下文返回给调用方。
+
+## 诊断来源记录
+
+current 信息来自当前容器的State \
+last_termination 信息来自容器的 LastTerminationState \
+容器最近一次终止状态不能判断pod的当前状态 \
+
+示例
+```text
+命名空间/Pod名 容器名 原因 状态来源
+ops/demo api CrashLoopBackOff current
+ops/demo api OOMKilled last_termination
+```
+当状态来源为current时，诊断的报错原因为CrashLoopBackOff \
+当状态来源为last_termination时，api 容器上一次终止原因为 OOMKilled，不能据此判断它当前仍处于终止状态 \
+
 
 ## 官方资料
 
