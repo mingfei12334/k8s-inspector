@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 项目起点 | 创建客户端，查询实际集群版本 | kubeconfig 失败路径和真实集群输出 |
 | 首版巡检 | 四类规则、终端和 JSON 报告 | 每条规则的正常、异常与边界测试；VMware 测试集群复现记录 |
-| 报告对比 | 比较两次快照，列出新增、持续与消失的发现 | 资源标识和规则编号稳定；比较前核对集群、命名空间范围、规则版本与采集完整性 |
+| 报告对比 | 比较两次快照，列出新增、持续与消失的发现 | v1 已完成：身份键与三类结果有单测及真实集群四步验证；待补元数据核对（采集范围/集群版本变化警告） |
 | 开源发布 | CI、Linux/Windows 二进制、使用和贡献说明、开源许可证 | 干净环境构建运行；测试通过；示例报告与可复现实验 |
 
 报告对比应记录采集范围与失败项。采集不完整或范围改变时，应明确报告比较限制，问题恢复需有对应状态证据。
@@ -39,6 +39,7 @@
 - 输出 Pod 的 NAMESPACE、NAME、PHASE、READY、RESTARTS 表格及 Pod 数量，汇总普通容器的就绪数量和重启次数。
 - Pod 诊断覆盖 ImagePullBackOff、ErrImagePull、CrashLoopBackOff、当前与上次 OOMKilled、PodReady=False，以及超过配置阈值的 Pending；Node 诊断覆盖 Ready=False/Unknown/缺失、DiskPressure、MemoryPressure、PIDPressure 和 NetworkUnavailable。
 - 支持文本和 `-json` 结构化诊断报告。JSON Finding 包含 namespace、resource_type、resource_name、container、reason、state_source、evidence、suggestion、rule_id 和 severity；namespace、container、evidence、suggestion 为空时省略，rule_id 与 severity 每条必带。Pod 文本诊断行输出 Evidence、状态来源、规则编号与级别，Node 文本诊断行还输出 Suggestion。
+- 支持基于快照的报告对比：`-snapshot` 指定快照文件，与上次巡检结果比较后输出 ADDED（新增）、PERSISTENT（持续）、RESOLVED（消除）三组；身份键由 rule_id、资源定位与 state_source 组成，Evidence 与 Suggestion 变化不改变身份。
 
 验证情况：
 
@@ -47,12 +48,13 @@
 - 此前已从 Windows 使用 kubeconfig 访问 VMware 中的 Linux 集群，查询到 Kubernetes v1.35.2，并完成 default、cka-hpa 命名空间的 Pod 列表查询。
 - 2026-11-27，`go test ./...`、`go vet ./...` 和 `go build -buildvcs=false ./...` 通过；`-pending-threshold 0s` 在访问集群前被参数校验拒绝。
 - 2026-11-28，Finding 增加 `rule_id` 与 `severity`：13 条规则各带稳定编号与级别，单元测试逐条断言；真实集群文本与 JSON 输出验证通过（PodNotReady 输出 `POD-005` / `warning`）。
+- 2026-11-29/30，报告对比在 VMware 集群完成端到端验证：首次运行生成快照；同一 Pod 的 CrashLoopBackOff 与 PodNotReady 分别正确归入 ADDED 与 PERSISTENT；删除实验 Pod 后两条均归入 RESOLVED，退出码恢复 0。
 
 待完成：
 
 - 新诊断功能在真实集群中的故障复现、报告演示与清理验证。
 - 在 VMware 集群复现持续 Pending 并验收报告；该规则目前已通过构造对象测试，尚无真实集群复现记录。
-- 报告快照对比、CI、跨平台发布与开源材料按版本计划推进。
+- 报告对比的元数据核对（两次采集范围或集群版本不一致时给出警告）尚未实现；CI、跨平台发布与开源材料按版本计划推进。
 
 依赖固定为 k8s.io/client-go v0.37.2，模块要求 Go 1.26.0。
 
@@ -86,7 +88,36 @@ go run . -help
 go run . -kubeconfig .\kubeconfig -namespace cka-hpa -timeout 5s -pending-threshold 5m
 ~~~
 
-运行时需要提供可访问目标集群的 kubeconfig。真实集群验收结果为输出目标集群的实际版本。`-namespace` 选择命名空间，默认值为 `cka-hpa`，要求非空；`-timeout` 设置 Kubernetes API 请求时限，默认 `5s`；`-pending-threshold` 设置 Pending Pod 的诊断阈值，默认 `5m`，必须大于零。错误信息写入标准错误输出；退出码含义见下方“退出码”小节。
+运行时需要提供可访问目标集群的 kubeconfig。真实集群验收结果为输出目标集群的实际版本。`-namespace` 选择命名空间，默认值为 `cka-hpa`，要求非空；`-timeout` 设置 Kubernetes API 请求时限，默认 `5s`；`-pending-threshold` 设置 Pending Pod 的诊断阈值，默认 `5m`，必须大于零；`-snapshot` 指定快照文件路径，默认空，非空时与上次快照对比并写回，详见下方“报告对比”小节。错误信息写入标准错误输出；退出码含义见下方“退出码”小节。
+
+## 报告对比
+
+`-snapshot` 指定快照文件路径，程序巡检完成后：
+
+1. 文件不存在：输出"首次运行，无历史快照"，随后把本次结果写入该文件；
+2. 文件存在：读取上次快照，与本次结果按身份键比较，输出三组：
+   - `ADDED`：本次新出现；
+   - `PERSISTENT`：两次都有；
+   - `RESOLVED`：上次有、本次已消失。
+
+身份键由 `rule_id`、resource_type、namespace、resource_name、container、state_source 组成；Evidence 与 Suggestion 的变化不改变身份。对比与写回在文本和 `-json` 两种模式下都会执行。
+
+快照文件为 JSON，包含采集时间、命名空间、集群版本与 Finding 数组：
+
+```json
+{
+  "captured_at": "2026-11-29T23:41:42.4869327+08:00",
+  "namespace": "default",
+  "cluster_version": "v1.35.2",
+  "findings": []
+}
+```
+
+```powershell
+.\k8s-inspector.exe -kubeconfig .\kubeconfig -namespace default -snapshot .\snapshot.json
+```
+
+退出码由本次诊断结果决定，与对比结果无关：本次有发现返回 `3`，哪怕全部来自上次（PERSISTENT）；本次无发现返回 `0`，哪怕上次的异常已全部 RESOLVED。注意：当前尚未核对两次采集范围与集群版本，namespace 或集群发生变化时对比结果可能失真，该核对为待完成项。
 
 ## 退出码
 
