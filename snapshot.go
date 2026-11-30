@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"k8s-inspector/internal/diagnose"
 	"os"
 	"time"
@@ -36,4 +37,15 @@ func LoadSnapshot(path string) (Snapshot, error) {
 		return s, unmarshalErr
 	}
 	return s, nil
+}
+
+func ScopeWarnings(prev Snapshot, namespace, clusterVersion string) []string {
+	a := []string{}
+	if prev.Namespace != namespace {
+		a = append(a, fmt.Sprintf("namespace 不一致：上次 \"%s\"，本次 \"%s\"", prev.Namespace, namespace))
+	}
+	if prev.ClusterVersion != clusterVersion {
+		a = append(a, fmt.Sprintf("ClusterVersion 不一致：上次\"%s\"，本次\"%s\"", prev.ClusterVersion, clusterVersion))
+	}
+	return a
 }

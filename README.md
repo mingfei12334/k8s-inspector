@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 项目起点 | 创建客户端，查询实际集群版本 | kubeconfig 失败路径和真实集群输出 |
 | 首版巡检 | 四类规则、终端和 JSON 报告 | 每条规则的正常、异常与边界测试；VMware 测试集群复现记录 |
-| 报告对比 | 比较两次快照，列出新增、持续与消失的发现 | v1 已完成：身份键与三类结果有单测及真实集群四步验证；待补元数据核对（采集范围/集群版本变化警告） |
+| 报告对比 | 比较两次快照，列出新增、持续与消失的发现 | v1 已完成：身份键与三类结果有单测及真实集群四步验证；采集范围核对已实现并通过单测，真实集群警告待验证 |
 | 开源发布 | CI、Linux/Windows 二进制、使用和贡献说明、开源许可证 | 干净环境构建运行；测试通过；示例报告与可复现实验 |
 
 报告对比应记录采集范围与失败项。采集不完整或范围改变时，应明确报告比较限制，问题恢复需有对应状态证据。
@@ -39,7 +39,7 @@
 - 输出 Pod 的 NAMESPACE、NAME、PHASE、READY、RESTARTS 表格及 Pod 数量，汇总普通容器的就绪数量和重启次数。
 - Pod 诊断覆盖 ImagePullBackOff、ErrImagePull、CrashLoopBackOff、当前与上次 OOMKilled、PodReady=False，以及超过配置阈值的 Pending；Node 诊断覆盖 Ready=False/Unknown/缺失、DiskPressure、MemoryPressure、PIDPressure 和 NetworkUnavailable。
 - 支持文本和 `-json` 结构化诊断报告。JSON Finding 包含 namespace、resource_type、resource_name、container、reason、state_source、evidence、suggestion、rule_id 和 severity；namespace、container、evidence、suggestion 为空时省略，rule_id 与 severity 每条必带。Pod 文本诊断行输出 Evidence、状态来源、规则编号与级别，Node 文本诊断行还输出 Suggestion。
-- 支持基于快照的报告对比：`-snapshot` 指定快照文件，与上次巡检结果比较后输出 ADDED（新增）、PERSISTENT（持续）、RESOLVED（消除）三组；身份键由 rule_id、资源定位与 state_source 组成，Evidence 与 Suggestion 变化不改变身份。
+- 支持基于快照的报告对比：`-snapshot` 指定快照文件，与上次巡检结果比较后输出 ADDED（新增）、PERSISTENT（持续）、RESOLVED（消除）三组；身份键由 rule_id、资源定位与 state_source 组成，Evidence 与 Suggestion 变化不改变身份。对比前核对快照记录的 namespace 与集群版本，与本次不一致时先输出警告。
 
 验证情况：
 
@@ -49,12 +49,13 @@
 - 2026-11-27，`go test ./...`、`go vet ./...` 和 `go build -buildvcs=false ./...` 通过；`-pending-threshold 0s` 在访问集群前被参数校验拒绝。
 - 2026-11-28，Finding 增加 `rule_id` 与 `severity`：13 条规则各带稳定编号与级别，单元测试逐条断言；真实集群文本与 JSON 输出验证通过（PodNotReady 输出 `POD-005` / `warning`）。
 - 2026-11-29/30，报告对比在 VMware 集群完成端到端验证：首次运行生成快照；同一 Pod 的 CrashLoopBackOff 与 PodNotReady 分别正确归入 ADDED 与 PERSISTENT；删除实验 Pod 后两条均归入 RESOLVED，退出码恢复 0。
+- 2026-12-01，采集范围核对（`ScopeWarnings`）实现并通过单元测试，覆盖 namespace 不一致、集群版本不一致、完全一致三种场景，且断言警告文案确实包含两边的具体值（并用"故意改坏"验证断言有效）；真实集群的警告输出尚待验证记录。
 
 待完成：
 
 - 新诊断功能在真实集群中的故障复现、报告演示与清理验证。
 - 在 VMware 集群复现持续 Pending 并验收报告；该规则目前已通过构造对象测试，尚无真实集群复现记录。
-- 报告对比的元数据核对（两次采集范围或集群版本不一致时给出警告）尚未实现；CI、跨平台发布与开源材料按版本计划推进。
+- 元数据核对的真实集群警告输出尚待验证记录；CI、跨平台发布与开源材料按版本计划推进。
 
 依赖固定为 k8s.io/client-go v0.37.2，模块要求 Go 1.26.0。
 
@@ -102,6 +103,8 @@ go run . -kubeconfig .\kubeconfig -namespace cka-hpa -timeout 5s -pending-thresh
 
 身份键由 `rule_id`、resource_type、namespace、resource_name、container、state_source 组成；Evidence 与 Suggestion 的变化不改变身份。对比与写回在文本和 `-json` 两种模式下都会执行。
 
+对比前还会核对两次采集的范围：快照记录的 `namespace`、`cluster_version` 与本次运行不一致时，先逐条输出警告，再照常对比。警告不阻断流程，但此时对比结果可能失真——例如 namespace 改变会让旧记录全部显示为 RESOLVED、新记录全部显示为 ADDED。警告写入标准输出。
+
 快照文件为 JSON，包含采集时间、命名空间、集群版本与 Finding 数组：
 
 ```json
@@ -117,7 +120,7 @@ go run . -kubeconfig .\kubeconfig -namespace cka-hpa -timeout 5s -pending-thresh
 .\k8s-inspector.exe -kubeconfig .\kubeconfig -namespace default -snapshot .\snapshot.json
 ```
 
-退出码由本次诊断结果决定，与对比结果无关：本次有发现返回 `3`，哪怕全部来自上次（PERSISTENT）；本次无发现返回 `0`，哪怕上次的异常已全部 RESOLVED。注意：当前尚未核对两次采集范围与集群版本，namespace 或集群发生变化时对比结果可能失真，该核对为待完成项。
+退出码由本次诊断结果决定，与对比结果无关：本次有发现返回 `3`，哪怕全部来自上次（PERSISTENT）；本次无发现返回 `0`，哪怕上次的异常已全部 RESOLVED。采集范围不一致时程序仍照常对比，只先输出警告，见上文。
 
 ## 退出码
 

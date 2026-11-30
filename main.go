@@ -104,6 +104,10 @@ func run() int {
 				return 1
 			}
 		} else {
+			warnings := ScopeWarnings(prev, *namespace, version)
+			for _, w := range warnings {
+				fmt.Println(w)
+			}
 			added, persistent, resolved := diagnose.CompareFindings(prev.Findings, allFinding)
 			fmt.Println("ADDED:")
 			for _, a := range added {
