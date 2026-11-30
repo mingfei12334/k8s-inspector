@@ -1,5 +1,8 @@
 # k8s-inspector
 
+[![CI](https://github.com/mingfei12334/k8s-inspector/actions/workflows/ci.yml/badge.svg)](https://github.com/mingfei12334/k8s-inspector/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mingfei12334/k8s-inspector)](https://github.com/mingfei12334/k8s-inspector/releases/latest)
+
 面向 SRE 的只读 Kubernetes 巡检 CLI。项目目标是为运行中的集群生成带证据和排查建议的异常报告，并逐步支持巡检快照的变化对比。
 
 ## 第一版目标
@@ -19,7 +22,7 @@
 | 项目起点 | 创建客户端，查询实际集群版本 | kubeconfig 失败路径和真实集群输出 |
 | 首版巡检 | 四类规则、终端和 JSON 报告 | 每条规则的正常、异常与边界测试；VMware 测试集群复现记录 |
 | 报告对比 | 比较两次快照，列出新增、持续与消失的发现 | v1 已完成：身份键与三类结果有单测及真实集群四步验证；采集范围核对已实现并通过单测，真实集群警告待验证 |
-| 开源发布 | CI、Linux/Windows 二进制、使用和贡献说明、开源许可证 | 干净环境构建运行；测试通过；示例报告与可复现实验 |
+| 开源发布 | CI、Linux/Windows 二进制、使用和贡献说明、开源许可证 | CI 与 `v0.1.0` 跨平台发布已完成；许可证已采用 MIT；贡献说明待补 |
 
 报告对比应记录采集范围与失败项。采集不完整或范围改变时，应明确报告比较限制，问题恢复需有对应状态证据。
 
@@ -50,12 +53,13 @@
 - 2026-11-28，Finding 增加 `rule_id` 与 `severity`：13 条规则各带稳定编号与级别，单元测试逐条断言；真实集群文本与 JSON 输出验证通过（PodNotReady 输出 `POD-005` / `warning`）。
 - 2026-11-29/30，报告对比在 VMware 集群完成端到端验证：首次运行生成快照；同一 Pod 的 CrashLoopBackOff 与 PodNotReady 分别正确归入 ADDED 与 PERSISTENT；删除实验 Pod 后两条均归入 RESOLVED，退出码恢复 0。
 - 2026-12-01，采集范围核对（`ScopeWarnings`）实现并通过单元测试，覆盖 namespace 不一致、集群版本不一致、完全一致三种场景，且断言警告文案确实包含两边的具体值（并用"故意改坏"验证断言有效）；真实集群的警告输出尚待验证记录。
+- 2026-12-01，GitHub Actions CI 上线（build、vet、test）；接入 GoReleaser 发布流水线，推送 tag `v0.1.0` 后自动产出 linux/windows × amd64/arm64 四个平台压缩包与校验和文件。
 
 待完成：
 
 - 新诊断功能在真实集群中的故障复现、报告演示与清理验证。
 - 在 VMware 集群复现持续 Pending 并验收报告；该规则目前已通过构造对象测试，尚无真实集群复现记录。
-- 元数据核对的真实集群警告输出尚待验证记录；CI、跨平台发布与开源材料按版本计划推进。
+- 元数据核对的真实集群警告输出尚待验证记录；贡献说明（CONTRIBUTING.md）待补。
 
 依赖固定为 k8s.io/client-go v0.37.2，模块要求 Go 1.26.0。
 
@@ -78,6 +82,16 @@
 | NODE-005 | Node | MemoryPressure | warning |
 | NODE-006 | Node | PIDPressure | warning |
 | NODE-007 | Node | NetworkUnavailable | warning |
+
+## 下载与运行
+
+无需安装 Go：从 [Releases](https://github.com/mingfei12334/k8s-inspector/releases/latest) 下载对应平台的压缩包（linux/windows × amd64/arm64），解压后直接运行：
+
+```powershell
+.\k8s-inspector.exe -kubeconfig .\kubeconfig -namespace default
+```
+
+版本号由 tag 决定（例如 `v0.1.0`）；从源码构建运行的方法见下一节。
 
 ## 开发与运行
 
@@ -176,3 +190,7 @@ ops/demo api OOMKilled last_termination
 
 - [client-go](https://github.com/kubernetes/client-go)
 - [集群外认证示例](https://github.com/kubernetes/client-go/tree/master/examples/out-of-cluster-client-configuration)
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。
