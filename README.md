@@ -177,6 +177,7 @@ ops/demo api OOMKilled last_termination
 - 同日，在 VMware 集群验证范围警告：手工改错快照中的 namespace 与 cluster_version 后再次运行，程序先输出两条不一致警告，随后照常完成 ADDED/PERSISTENT/RESOLVED 对比，退出码不受影响。
 - 2026-12-01，GitHub Actions CI 上线（build、vet、test）；接入 GoReleaser 发布流水线，推送 tag `v0.1.0` 后自动产出 linux/windows × amd64/arm64 四个平台压缩包与校验和文件。
 - 同日，在 VMware 集群复现持续 Pending 并验证阈值边界：`pending-demo`（请求 64 核 CPU，无法调度到节点）在 `Pending` 状态 33 秒时，`-pending-threshold 10s` 输出 `PodPendingTooLong`（`POD-006` / warning）并返回 `3`；改用 `-pending-threshold 5m` 后同一 Pod 不再命中该规则，返回 `0`。
+- 同日，在 VMware 集群复现镜像拉取失败并抓到完整状态迁移：Pod 创建后 0.1 秒报 `PodNotReady`（`POD-005`），4.7 秒首次出现 `ErrImagePull`（`POD-002`），19.6 秒后转入 `ImagePullBackOff`（`POD-001`）；两条镜像规则的 Evidence 均为压缩后的 kubelet 原始原因（`Back-off pulling image "...": …: 400 Bad Request`），删除 Pod 后巡检返回 `0`。
 
 ## 里程碑
 
@@ -191,7 +192,7 @@ ops/demo api OOMKilled last_termination
 
 ## 待完成
 
-- 其余规则（镜像拉取失败等）的真实集群故障复现、报告演示与清理验证。
+- Node 侧规则的异常态复现：当前三个节点均 Ready，只验证过正常态下不误报。
 
 依赖固定为 `k8s.io/client-go v0.37.2`，模块要求 Go 1.26.0。
 
