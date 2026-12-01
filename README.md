@@ -174,6 +174,7 @@ ops/demo api OOMKilled last_termination
 - 2026-12-01，采集范围核对（`ScopeWarnings`）实现并通过单元测试，覆盖 namespace 不一致、集群版本不一致、完全一致三种场景，断言警告文案包含两边的具体值，并用"故意改坏"验证断言有效。
 - 同日，在 VMware 集群验证范围警告：手工改错快照中的 namespace 与 cluster_version 后再次运行，程序先输出两条不一致警告，随后照常完成 ADDED/PERSISTENT/RESOLVED 对比，退出码不受影响。
 - 2026-12-01，GitHub Actions CI 上线（build、vet、test）；接入 GoReleaser 发布流水线，推送 tag `v0.1.0` 后自动产出 linux/windows × amd64/arm64 四个平台压缩包与校验和文件。
+- 同日，在 VMware 集群复现持续 Pending 并验证阈值边界：`pending-demo`（请求 64 核 CPU，无法调度到节点）在 `Pending` 状态 33 秒时，`-pending-threshold 10s` 输出 `PodPendingTooLong`（`POD-006` / warning）并返回 `3`；改用 `-pending-threshold 5m` 后同一 Pod 不再命中该规则，返回 `0`。
 
 ## 里程碑
 
@@ -188,8 +189,7 @@ ops/demo api OOMKilled last_termination
 
 ## 待完成
 
-- 在 VMware 集群复现持续 Pending 并验收报告；该规则已通过构造对象测试，尚无真实集群复现记录。
-- 新诊断功能在真实集群中的故障复现、报告演示与清理验证。
+- 其余规则（镜像拉取失败等）的真实集群故障复现、报告演示与清理验证。
 - 贡献说明（CONTRIBUTING.md）。
 
 依赖固定为 `k8s.io/client-go v0.37.2`，模块要求 Go 1.26.0。
