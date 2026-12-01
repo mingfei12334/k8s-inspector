@@ -61,6 +61,8 @@ go run . -kubeconfig .\kubeconfig -namespace cka-hpa -timeout 5s -pending-thresh
 
 身份键由 `rule_id`、resource_type、namespace、resource_name、container、state_source 组成；Evidence 与 Suggestion 的变化不改变身份。对比与写回在文本和 `-json` 两种模式下都会执行。
 
+`-json` 模式下对比结果不会以文本形式混入输出：带 `-snapshot` 时输出一个对象，包含 `findings`、`warnings`（采集范围警告）以及 `added`、`persistent`、`resolved` 三组（无内容时省略）；不带 `-snapshot` 时仍输出 Finding 数组本身，便于脚本直接处理。
+
 对比前还会核对两次采集的范围：快照记录的 `namespace`、`cluster_version` 与本次运行不一致时，先逐条输出警告，再照常对比。警告不阻断流程，但此时对比结果可能失真——例如 namespace 改变会让旧记录全部显示为 RESOLVED、新记录全部显示为 ADDED。警告写入标准输出。
 
 快照文件为 JSON，包含采集时间、命名空间、集群版本与 Finding 数组：

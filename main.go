@@ -94,34 +94,41 @@ func run() int {
 	if len(allFinding) > 0 {
 		exitCode = 3
 	}
+
+	//命中snapshot
+	var warnings []string
+	var added, persistent, resolved []diagnose.Finding
 	if *snapshot != "" {
 		prev, err := LoadSnapshot(*snapshot)
 		if err != nil {
 			if os.IsNotExist(err) {
-				fmt.Println("首次运行，无历史快照")
+				if !*jsonFormat {
+					fmt.Println("首次运行，无历史快照")
+				}
 			} else {
 				fmt.Fprintln(os.Stderr, err)
 				return 1
 			}
 		} else {
-			warnings := ScopeWarnings(prev, *namespace, version)
-			for _, w := range warnings {
-				fmt.Println(w)
+			warnings = ScopeWarnings(prev, *namespace, version)
+			added, persistent, resolved = diagnose.CompareFindings(prev.Findings, allFinding)
+			if !*jsonFormat {
+				for _, w := range warnings {
+					fmt.Println(w)
+				}
+				fmt.Println("ADDED:")
+				for _, a := range added {
+					fmt.Printf("%s %s/%s\n", a.RuleID, a.ResourceType, a.ResourceName)
+				}
+				fmt.Println("PERSISTENT:")
+				for _, a := range persistent {
+					fmt.Printf("%s %s/%s\n", a.RuleID, a.ResourceType, a.ResourceName)
+				}
+				fmt.Println("RESOLVED:")
+				for _, a := range resolved {
+					fmt.Printf("%s %s/%s\n", a.RuleID, a.ResourceType, a.ResourceName)
+				}
 			}
-			added, persistent, resolved := diagnose.CompareFindings(prev.Findings, allFinding)
-			fmt.Println("ADDED:")
-			for _, a := range added {
-				fmt.Printf("%s %s/%s\n", a.RuleID, a.ResourceType, a.ResourceName)
-			}
-			fmt.Println("PERSISTENT:")
-			for _, a := range persistent {
-				fmt.Printf("%s %s/%s\n", a.RuleID, a.ResourceType, a.ResourceName)
-			}
-			fmt.Println("RESOLVED:")
-			for _, a := range resolved {
-				fmt.Printf("%s %s/%s\n", a.RuleID, a.ResourceType, a.ResourceName)
-			}
-
 		}
 
 		// 保存本次快照（首次运行也要保存）
@@ -136,15 +143,25 @@ func run() int {
 			return 1
 		}
 	}
+	//命中jsonFormat
 	if *jsonFormat {
-		allFindingJSON, err := json.MarshalIndent(allFinding, "", "  ")
+		var out any = allFinding
+		if *snapshot != "" {
+			out = struct {
+				Findings   []diagnose.Finding `json:"findings"`
+				Warnings   []string           `json:"warnings,omitempty"`
+				Added      []diagnose.Finding `json:"added,omitempty"`
+				Persistent []diagnose.Finding `json:"persistent,omitempty"`
+				Resolved   []diagnose.Finding `json:"resolved,omitempty"`
+			}{allFinding, warnings, added, persistent, resolved}
+		}
+		b, err := json.MarshalIndent(out, "", "  ")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
-		} else {
-			fmt.Fprintln(os.Stdout, string(allFindingJSON))
-			return exitCode
 		}
+		fmt.Fprintln(os.Stdout, string(b))
+		return exitCode
 	}
 	//Pod文本输出
 	w := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
