@@ -18,19 +18,66 @@ func FindPodFindings(pod corev1.Pod, threshold time.Duration) []Finding {
 		}
 		OOMKilledJudgment := IsOOMKilled(status)
 		evidence := ""
+		if status.State.Waiting != nil {
+			evidence = CompactWaitingMessage(status.State.Waiting.Message)
+		}
 		if OOMKilledJudgment {
 			tmp = "OOMKilled"
 			evidence = status.State.Terminated.Message
 		}
 		switch tmp {
 		case "ImagePullBackOff":
-			a = append(a, Finding{Namespace: pod.Namespace, ResourceType: "Pod", ResourceName: pod.Name, Evidence: evidence, ContainerName: status.Name, Reason: tmp, StateSource: statesource, RuleID: RuleIDImagePullBackOff, Severity: SeverityWarning})
+			a = append(a, Finding{
+				Namespace:     pod.Namespace,
+				ResourceType:  "Pod",
+				ResourceName:  pod.Name,
+				Evidence:      evidence,
+				ContainerName: status.Name,
+				Reason:        tmp,
+				StateSource:   statesource,
+				Suggestion:    "检查镜像名与 tag 是否存在、imagePullSecrets 凭据以及节点到镜像仓库的网络连通性。",
+				RuleID:        RuleIDImagePullBackOff,
+				Severity:      SeverityWarning,
+			})
 		case "CrashLoopBackOff":
-			a = append(a, Finding{Namespace: pod.Namespace, ResourceType: "Pod", ResourceName: pod.Name, Evidence: evidence, ContainerName: status.Name, Reason: tmp, StateSource: statesource, RuleID: RuleIDCrashLoopBackOff, Severity: SeverityCritical})
+			a = append(a, Finding{
+				Namespace:     pod.Namespace,
+				ResourceType:  "Pod",
+				ResourceName:  pod.Name,
+				Evidence:      evidence,
+				ContainerName: status.Name,
+				Reason:        tmp,
+				StateSource:   statesource,
+				Suggestion:    "查看 kubectl logs --previous 与容器退出码，定位容器启动即退出的原因。",
+				RuleID:        RuleIDCrashLoopBackOff,
+				Severity:      SeverityCritical,
+			})
 		case "OOMKilled":
-			a = append(a, Finding{Namespace: pod.Namespace, ResourceType: "Pod", ResourceName: pod.Name, Evidence: evidence, ContainerName: status.Name, Reason: tmp, StateSource: statesource, RuleID: RuleIDOOMKilled, Severity: SeverityCritical})
+			a = append(a, Finding{
+				Namespace:     pod.Namespace,
+				ResourceType:  "Pod",
+				ResourceName:  pod.Name,
+				Evidence:      evidence,
+				ContainerName: status.Name,
+				Reason:        tmp,
+				StateSource:   statesource,
+				Suggestion:    "核对容器 memory limits/requests 与退出码 137，结合监控曲线判断是内存泄漏还是瞬时峰值：临时调高 limit 止血，根本修复泄漏或降低峰值。",
+				RuleID:        RuleIDOOMKilled,
+				Severity:      SeverityCritical,
+			})
 		case "ErrImagePull":
-			a = append(a, Finding{Namespace: pod.Namespace, ResourceType: "Pod", ResourceName: pod.Name, Evidence: evidence, ContainerName: status.Name, Reason: tmp, StateSource: statesource, RuleID: RuleIDErrImagePull, Severity: SeverityWarning})
+			a = append(a, Finding{
+				Namespace:     pod.Namespace,
+				ResourceType:  "Pod",
+				ResourceName:  pod.Name,
+				Evidence:      evidence,
+				ContainerName: status.Name,
+				Reason:        tmp,
+				StateSource:   statesource,
+				Suggestion:    "检查镜像名与 tag 是否存在、imagePullSecrets 凭据以及节点到镜像仓库的网络连通性。",
+				RuleID:        RuleIDErrImagePull,
+				Severity:      SeverityWarning,
+			})
 
 		}
 
@@ -38,7 +85,18 @@ func FindPodFindings(pod corev1.Pod, threshold time.Duration) []Finding {
 			statesource = "last_termination"
 			tmp = "OOMKilled"
 			evidence = status.LastTerminationState.Terminated.Message
-			a = append(a, Finding{Namespace: pod.Namespace, ResourceType: "Pod", ResourceName: pod.Name, Evidence: evidence, ContainerName: status.Name, Reason: tmp, StateSource: statesource, RuleID: RuleIDOOMKilled, Severity: SeverityCritical})
+			a = append(a, Finding{
+				Namespace:     pod.Namespace,
+				ResourceType:  "Pod",
+				ResourceName:  pod.Name,
+				Evidence:      evidence,
+				ContainerName: status.Name,
+				Reason:        tmp,
+				StateSource:   statesource,
+				Suggestion:    "核对容器 memory limits/requests 与退出码 137，结合监控曲线判断是内存泄漏还是瞬时峰值：临时调高 limit 止血，根本修复泄漏或降低峰值。",
+				RuleID:        RuleIDOOMKilled,
+				Severity:      SeverityCritical,
+			})
 
 		}
 	}

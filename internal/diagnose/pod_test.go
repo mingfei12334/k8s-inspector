@@ -56,6 +56,12 @@ func TestFindPodFindings(t *testing.T) {
 	if len(podFinding) != 3 {
 		t.Fatalf("FindPodFindings returned %v instead of 3", len(podFinding))
 	}
+	// 每条诊断记录都必须带建议：缺建议等于让使用者自己猜怎么排查。
+	for i, f := range podFinding {
+		if f.Suggestion == "" {
+			t.Fatalf("finding[%d] %s (rule %s) 缺少 Suggestion", i, f.Reason, f.RuleID)
+		}
+	}
 	if podFinding[2].Evidence != "OOMKilled" {
 		t.Fatalf("Evidence returned %v instead of OOMKilled", podFinding[2].Evidence)
 	}
