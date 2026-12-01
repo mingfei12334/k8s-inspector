@@ -185,14 +185,13 @@ ops/demo api OOMKilled last_termination
 | 项目起点 | 创建客户端，查询实际集群版本 | 完成：kubeconfig 失败路径与真实集群输出已验证 |
 | 首版巡检 | 首批规则、终端与 JSON 报告 | 完成：规则的正常、异常与边界测试；VMware 集群复现记录 |
 | 报告对比 | 比较两次快照，列出新增、持续与消失 | 完成：身份键、三类结果、采集范围核对均有单测与真实集群验证 |
-| 开源发布 | CI、跨平台二进制、使用说明、许可证 | 基本完成：CI 与 `v0.1.0` 发布、MIT 许可证；贡献说明待补 |
+| 开源发布 | CI、跨平台二进制、使用说明、许可证 | 完成：CI 与 `v0.1.0` 发布、MIT 许可证、贡献指南 |
 
 报告对比应记录采集范围与失败项。采集不完整或范围改变时，应明确报告比较限制，问题恢复需有对应状态证据。
 
 ## 待完成
 
 - 其余规则（镜像拉取失败等）的真实集群故障复现、报告演示与清理验证。
-- 贡献说明（CONTRIBUTING.md）。
 
 依赖固定为 `k8s.io/client-go v0.37.2`，模块要求 Go 1.26.0。
 
@@ -210,6 +209,10 @@ CI（`.github/workflows/ci.yml`）在每次推送与 PR 时对 master 执行 bui
 
 - [client-go](https://github.com/kubernetes/client-go)
 - [集群外认证示例](https://github.com/kubernetes/client-go/tree/master/examples/out-of-cluster-client-configuration)
+
+## 贡献
+
+欢迎提交 issue 与 pull request。开始之前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，其中说明了本地验证命令、新增诊断规则的步骤与提交约定。
 
 ## 许可证
 
