@@ -171,13 +171,24 @@ ops/demo api OOMKilled last_termination
 - 2026-11-27，`go test ./...`、`go vet ./...` 和 `go build -buildvcs=false ./...` 通过；`-pending-threshold 0s` 在访问集群前被参数校验拒绝。
 - 2026-11-28，Finding 增加 `rule_id` 与 `severity`：13 条规则各带稳定编号与级别，单元测试逐条断言；真实集群文本与 JSON 输出验证通过（PodNotReady 输出 `POD-005` / `warning`）。
 - 2026-11-29/30，报告对比在 VMware 集群完成端到端验证：首次运行生成快照；同一 Pod 的 CrashLoopBackOff 与 PodNotReady 分别正确归入 ADDED 与 PERSISTENT；删除实验 Pod 后两条均归入 RESOLVED，退出码恢复 `0`。
-- 2026-12-01，采集范围核对（`ScopeWarnings`）实现并通过单元测试，覆盖 namespace 不一致、集群版本不一致、完全一致三种场景，断言警告文案包含两边的具体值，并用"故意改坏"验证断言有效；真实集群的警告输出尚待验证记录。
+- 2026-12-01，采集范围核对（`ScopeWarnings`）实现并通过单元测试，覆盖 namespace 不一致、集群版本不一致、完全一致三种场景，断言警告文案包含两边的具体值，并用"故意改坏"验证断言有效。
+- 同日，在 VMware 集群验证范围警告：手工改错快照中的 namespace 与 cluster_version 后再次运行，程序先输出两条不一致警告，随后照常完成 ADDED/PERSISTENT/RESOLVED 对比，退出码不受影响。
 - 2026-12-01，GitHub Actions CI 上线（build、vet、test）；接入 GoReleaser 发布流水线，推送 tag `v0.1.0` 后自动产出 linux/windows × amd64/arm64 四个平台压缩包与校验和文件。
+
+## 里程碑
+
+| 阶段 | 能力 | 状态 |
+| --- | --- | --- |
+| 项目起点 | 创建客户端，查询实际集群版本 | 完成：kubeconfig 失败路径与真实集群输出已验证 |
+| 首版巡检 | 首批规则、终端与 JSON 报告 | 完成：规则的正常、异常与边界测试；VMware 集群复现记录 |
+| 报告对比 | 比较两次快照，列出新增、持续与消失 | 完成：身份键、三类结果、采集范围核对均有单测与真实集群验证 |
+| 开源发布 | CI、跨平台二进制、使用说明、许可证 | 基本完成：CI 与 `v0.1.0` 发布、MIT 许可证；贡献说明待补 |
+
+报告对比应记录采集范围与失败项。采集不完整或范围改变时，应明确报告比较限制，问题恢复需有对应状态证据。
 
 ## 待完成
 
 - 在 VMware 集群复现持续 Pending 并验收报告；该规则已通过构造对象测试，尚无真实集群复现记录。
-- 采集范围核对的真实集群警告输出尚待验证记录。
 - 新诊断功能在真实集群中的故障复现、报告演示与清理验证。
 - 贡献说明（CONTRIBUTING.md）。
 
