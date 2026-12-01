@@ -19,3 +19,8 @@ archives:
 
 checksum:
   name_template: checksums.txt
+
+# 关闭自动 changelog：GoReleaser 读取提交信息生成正文时会把中文按 GBK 转码，
+# 发布说明会变成乱码（v0.1.0 已验证）。改为发版时手写说明。
+changelog:
+  disable: true
